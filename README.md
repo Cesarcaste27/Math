@@ -2,7 +2,7 @@
 
 Plataforma web para tres materias. Cada alumno ve **solo la materia de su grupo**:
 
-🌐 **Página:** https://cesarcaste27.github.io/math/
+🌐 **Página:** https://cesarcaste27.github.io/Math/
 
 | Grupos | Materia | Unidades | Códigos demo |
 |---|---|---|---|
