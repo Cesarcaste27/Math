@@ -9,7 +9,7 @@
   const ME = global.ME;
   const DB = global.DB;
 
-  const S = { user: null, unlocks: new Set(), results: [], practice: {}, studyTimer: null, examTick: null };
+  const S = { user: null, unlocks: new Set(), results: [], studyTimer: null, examTick: null };
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -350,43 +350,83 @@
   }
 
   /* ------------------ práctica ------------------ */
+  const PRACTICE_N = 5;
+  const doneKey = () => `prac_done_${S.user.id}`;
+  const getDone = () => { try { return new Set(JSON.parse(localStorage.getItem(doneKey()) || '[]')); } catch (e) { return new Set(); } };
+  const markDone = (k) => { const d = getDone(); d.add(k); localStorage.setItem(doneKey(), JSON.stringify([...d])); };
+
+  // 5 ejercicios distintos del mismo tema
+  function genSet(topic) {
+    const qs = [], seen = new Set();
+    for (let tries = 0; qs.length < PRACTICE_N && tries < 60; tries++) {
+      const q = topic.gen();
+      if (seen.has(q.q) && tries < 50) continue;
+      seen.add(q.q); qs.push(q);
+    }
+    return qs;
+  }
+
   function renderPractice(body, u, idx) {
     const key = u.id + '_' + idx;
-    const st = (S.practice[key] = S.practice[key] || { ok: 0, total: 0, streak: 0 });
-    const q = u.topics[idx].gen();
+    const topic = u.topics[idx];
+    const qs = genSet(topic);
+    const state = qs.map(() => ({ ok: false, seen: false }));
+    const done = getDone();
+    const tick = ' <b class="tdone" title="Tema completado">✅</b>';
+    const tocLink = (t, i) => `<a href="#/unidad/${u.id}/practica/${i}" class="${i === idx ? 'on' : ''}"><span>${u.num}.${i + 1}</span>${esc(t.title)}${done.has(u.id + '_' + i) ? tick : ''}</a>`;
     body.innerHTML = `<div class="theory-layout">
-      <aside class="toc">${u.topics.map((t, i) => `<a href="#/unidad/${u.id}/practica/${i}" class="${i === idx ? 'on' : ''}"><span>${u.num}.${i + 1}</span>${esc(t.title)}</a>`).join('')}</aside>
+      <aside class="toc">${u.topics.map(tocLink).join('')}</aside>
       <div class="card practice" style="--c1:${u.color};--c2:${u.color2}">
-        <div class="prac-head"><div><small class="kicker">Práctica · Tema ${u.num}.${idx + 1}</small><h2>${esc(u.topics[idx].title)}</h2></div>
-        <div class="score-pills"><span>✅ ${st.ok}/${st.total}</span><span>🔥 Racha ${st.streak}</span></div></div>
-        <p class="muted small">Cada ejercicio se genera al azar. Usa <code>^</code> para exponentes (ej. <code>3x^2y</code>). La práctica no cuenta para tu calificación.</p>
-        <div id="pq">${questionHTML(q, 0)}</div>
-        <div class="row">
-          <button class="btn" id="p-check">Comprobar</button>
-          <button class="btn ghost" id="p-hint">💡 Pista</button>
-          <button class="btn ghost" id="p-sol">👀 Ver solución</button>
-          <button class="btn ghost" id="p-next">Otro ejercicio ↻</button>
+        <div class="prac-head"><div><small class="kicker">Práctica · Tema ${u.num}.${idx + 1}</small><h2>${esc(topic.title)}</h2></div>
+        <div class="score-pills" id="p-score"></div></div>
+        <div class="prac-bar"><i id="p-bar"></i></div>
+        <p class="muted small">Resuelve los ${PRACTICE_N} ejercicios. Cada uno se genera al azar. Usa <code>^</code> para exponentes (ej. <code>3x^2y</code>). La práctica no cuenta para tu calificación.</p>
+        <div id="pq">${qs.map((q, i) => `<div class="pq-item">${questionHTML(q, i, { num: i + 1 })}
+          <div class="row pq-btns" data-i="${i}">
+            <button class="btn sm" data-a="check">Comprobar</button>
+            <button class="btn ghost sm" data-a="hint">💡 Pista</button>
+            <button class="btn ghost sm" data-a="sol">👀 Solución</button>
+          </div></div>`).join('')}</div>
+        <div id="p-done" class="prac-done"></div>
+        <div class="row end">
+          <button class="btn ghost" id="p-next">Otros ${PRACTICE_N} ejercicios ↻</button>
+          ${idx < u.topics.length - 1 ? `<a class="btn" href="#/unidad/${u.id}/practica/${idx + 1}">Siguiente tema →</a>` : `<a class="btn" href="#/unidad/${u.id}/evaluacion">Ir a la evaluación →</a>`}
         </div>
       </div></div>`;
-    const qEl = $('#pq .q');
-    wireQuestion(qEl);
-    let answered = false;
-    const feed = $('.qfeed', qEl);
-    $('#p-check').onclick = () => {
-      const g = grade(q, readAnswer(qEl, q));
-      if (!answered && g.msg !== 'Sin respuesta' && !g.res?.some((r) => r.empty)) {
-        answered = true; st.total++;
-        if (g.ok) { st.ok++; st.streak++; } else st.streak = 0;
-      }
-      feed.className = 'qfeed ' + (g.ok ? 'good' : 'bad');
-      feed.innerHTML = g.ok ? `🎉 ¡Correcto! ${q.sol ? '<div class="sol">' + q.sol + '</div>' : ''}` : `❌ ${esc(g.msg || 'Incorrecto')}. Inténtalo de nuevo o pide una pista.`;
-      if (g.ok && st.streak && st.streak % 5 === 0) confetti();
-      $('.score-pills').innerHTML = `<span>✅ ${st.ok}/${st.total}</span><span>🔥 Racha ${st.streak}</span>`;
+    const okCount = () => state.filter((x) => x.ok).length;
+    const paint = () => {
+      const n = okCount();
+      $('#p-score').innerHTML = `<span>✅ ${n}/${PRACTICE_N} correctos</span>`;
+      $('#p-bar').style.width = (100 * n / PRACTICE_N) + '%';
     };
-    $('#p-hint').onclick = () => { feed.className = 'qfeed hint'; feed.innerHTML = '💡 ' + (q.hint || 'Revisa la teoría del tema.'); };
-    $('#p-sol').onclick = () => { if (!answered) { answered = true; st.total++; st.streak = 0; } feed.className = 'qfeed hint'; feed.innerHTML = '👀 <div class="sol">' + q.sol + '</div>'; };
-    $('#p-next').onclick = () => renderPractice(body, u, idx);
-    qEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#p-check').click(); } });
+    paint();
+    $$('#pq .q').forEach((qEl, i) => {
+      const q = qs[i], feed = $('.qfeed', qEl), st = state[i], item = qEl.closest('.pq-item');
+      wireQuestion(qEl);
+      const check = () => {
+        const g = grade(q, readAnswer(qEl, q));
+        feed.className = 'qfeed ' + (g.ok ? 'good' : 'bad');
+        feed.innerHTML = g.ok ? `🎉 ¡Correcto! ${q.sol ? '<div class="sol">' + q.sol + '</div>' : ''}` : `❌ ${esc(g.msg || 'Incorrecto')}. Inténtalo de nuevo o pide una pista.`;
+        if (!g.ok || st.ok) return;
+        st.ok = true; item.classList.add('solved');
+        paint();
+        if (okCount() === PRACTICE_N) {
+          markDone(key); confetti();
+          const clean = state.every((x) => !x.seen);
+          const box = $('#p-done');
+          box.innerHTML = `🏆 ¡Tema completado! Resolviste los ${PRACTICE_N} ejercicios${clean ? ' sin ver ninguna solución' : ''}.`;
+          box.classList.add('show');
+          const a = $(`.toc a[href="#/unidad/${u.id}/practica/${idx}"]`);
+          if (a && !$('.tdone', a)) a.insertAdjacentHTML('beforeend', tick);
+        }
+      };
+      const btns = $(`.pq-btns[data-i="${i}"]`);
+      $('[data-a=check]', btns).onclick = check;
+      $('[data-a=hint]', btns).onclick = () => { feed.className = 'qfeed hint'; feed.innerHTML = '💡 ' + (q.hint || 'Revisa la teoría del tema.'); };
+      $('[data-a=sol]', btns).onclick = () => { st.seen = true; feed.className = 'qfeed hint'; feed.innerHTML = '👀 <div class="sol">' + q.sol + '</div>'; };
+      qEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } });
+    });
+    $('#p-next').onclick = () => { renderPractice(body, u, idx); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   }
 
   /* ------------------ evaluación ------------------ */

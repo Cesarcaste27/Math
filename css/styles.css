@@ -320,3 +320,14 @@ body.shielded main, body.shielded .top { filter: blur(18px); }
   #btn-calc { display: none; }
   .exam-bar { top: 58px; }
 }
+
+/* práctica: 5 ejercicios por tema */
+.prac-bar { height: 10px; border-radius: 999px; background: #f1ecff; overflow: hidden; margin: 12px 0 4px; }
+.prac-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--c1), var(--c2)); transition: width .4s; }
+.pq-item { border-radius: 18px; padding: 2px 0 12px; margin-bottom: 14px; transition: background .3s; }
+.pq-item.solved { background: #ecfdf5; }
+.pq-item .pq-btns { padding: 0 16px; }
+.btn.sm { padding: 8px 14px; font-size: .9rem; }
+.prac-done { display: none; margin: 8px 0 14px; padding: 16px; border-radius: 16px; font-weight: 800; font-size: 1.1rem; text-align: center; color: #065f46; background: linear-gradient(135deg, #d1fae5, #a7f3d0); }
+.prac-done.show { display: block; }
+.tdone { margin-left: auto; font-size: .85rem; }
