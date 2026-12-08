@@ -321,13 +321,20 @@ body.shielded main, body.shielded .top { filter: blur(18px); }
   .exam-bar { top: 58px; }
 }
 
-/* práctica: 5 ejercicios por tema */
-.prac-bar { height: 10px; border-radius: 999px; background: #f1ecff; overflow: hidden; margin: 12px 0 4px; }
-.prac-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--c1), var(--c2)); transition: width .4s; }
-.pq-item { border-radius: 18px; padding: 2px 0 12px; margin-bottom: 14px; transition: background .3s; }
-.pq-item.solved { background: #ecfdf5; }
-.pq-item .pq-btns { padding: 0 16px; }
-.btn.sm { padding: 8px 14px; font-size: .9rem; }
+/* práctica: 5 ejercicios por tema, uno a la vez */
+.prac-dots { display: flex; gap: 8px; margin: 12px 0 4px; }
+.prac-dots i { font-style: normal; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-weight: 900; background: #f1ecff; color: #8a7fb0; transition: all .3s; }
+.prac-dots i.cur { background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; transform: scale(1.12); box-shadow: 0 6px 16px rgba(123,47,247,.3); }
+.prac-dots i.ok { background: #10b981; color: #fff; }
+.pq-item { border-radius: 18px; transition: background .3s; }
+.pq-item.solved .q { border-color: #10b981; }
+.pq-enter { animation: pqIn .35s ease; }
+@keyframes pqIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+.auto-next { margin-top: 10px; font-weight: 800; font-size: .9rem; }
+.auto-next b { display: block; height: 6px; margin-top: 6px; border-radius: 999px; background: #c7f0dd; overflow: hidden; }
+.auto-next b i { display: block; height: 100%; width: 0; background: #10b981; animation: autoNext linear forwards; }
+@keyframes autoNext { to { width: 100%; } }
 .prac-done { display: none; margin: 8px 0 14px; padding: 16px; border-radius: 16px; font-weight: 800; font-size: 1.1rem; text-align: center; color: #065f46; background: linear-gradient(135deg, #d1fae5, #a7f3d0); }
 .prac-done.show { display: block; }
 .tdone { margin-left: auto; font-size: .85rem; }
+[hidden] { display: none !important; }
