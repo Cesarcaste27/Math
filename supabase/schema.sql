@@ -191,6 +191,19 @@ revoke all on function public.redeem_screenshot_code(text) from public, anon;
 grant execute on function public.redeem_unit_code(int, text) to authenticated;
 grant execute on function public.redeem_screenshot_code(text) to authenticated;
 
+
+-- =========================================================
+--  PERMISOS DE ACCESO (necesarios en proyectos nuevos de Supabase)
+--  Las reglas de seguridad (RLS) de arriba siguen decidiendo qué ve cada quien.
+-- =========================================================
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.unit_codes, public.unlocks, public.screenshot_codes to authenticated;
+grant select, insert, delete on public.results to authenticated;
+grant select, insert on public.events to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.is_teacher() to authenticated;
+
 -- =========================================================
 --  SI YA TE REGISTRASTE ANTES de poner tu correo en "teachers",
 --  ejecuta esta línea (con tu correo) para volverte docente:
