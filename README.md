@@ -38,8 +38,8 @@ En ese mismo archivo puedes cambiar los **grupos**, el número de preguntas, la 
 ### Paso 3: Publica en GitHub Pages
 
 1. En GitHub, abre el repositorio y ve a **Settings → Pages**.
-2. En **Source**, elige **GitHub Actions**.
-3. Cada vez que se actualice la rama `main`, la página se publica sola en
+2. Si el repositorio es privado, primero hazlo público (Settings → Danger Zone → Change visibility).
+3. En **Source**, elige **Deploy from a branch**, rama `main`, carpeta `/ (root)`. Cada vez que se actualice `main`, la página se publica sola en
    `https://<tu-usuario>.github.io/<repositorio>/`.
 
 ### Paso 4: Entra como docente
