@@ -40,7 +40,19 @@
   function flash(msg) {
     shield(true, msg);
     clearTimeout(flash.t);
-    flash.t = setTimeout(() => { if (document.hasFocus()) shield(false); }, 2500);
+    flash.t = setTimeout(() => { if (document.hasFocus()) unshield(); }, 2500);
+  }
+
+  const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  let sticky = false;
+  function stickyShield(msg) {
+    clearTimeout(flash.t);
+    sticky = true;
+    shield(true, msg);
+  }
+  function unshield() {
+    if (sticky) return;          // solo se quita con un clic
+    shield(false);
   }
 
   async function wipeClipboard() {
@@ -51,6 +63,17 @@
     if (!CFG.enabled || !user) return;
     const k = (e.key || '').toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
+    // Detección anticipada: el sistema operativo se queda con la tecla
+    // 3/4/5 (Mac) o S (Windows) y el navegador nunca la ve, pero SÍ ve
+    // Cmd+Shift / la tecla Windows un instante antes. Se tapa la pantalla
+    // en ese momento y se queda tapada hasta que el alumno haga clic.
+    const macCombo = IS_MAC && ((k === 'shift' && e.metaKey) || (k === 'meta' && e.shiftKey));
+    const winKey = !IS_MAC && (k === 'meta' || k === 'os');
+    if ((macCombo || winKey) && !permitted()) {
+      stickyShield('📸 Pantalla protegida contra capturas');
+      log('posible_captura', IS_MAC ? 'Cmd+Shift' : 'Tecla Windows');
+      return;
+    }
     const isShot = k === 'printscreen' || e.keyCode === 44 ||
       (e.metaKey && e.shiftKey && ['3', '4', '5', 's'].includes(k)) ||
       (e.ctrlKey && e.shiftKey && k === 's') ||
@@ -116,22 +139,23 @@
       });
       if (CFG.blurOnFocusLoss) {
         window.addEventListener('blur', () => { if (user) { shield(true, 'Vuelve a la plataforma para continuar'); if (examUnit && !permitted()) log('salio_de_ventana', 'blur'); } });
-        window.addEventListener('focus', () => shield(false));
+        window.addEventListener('focus', () => unshield());
         document.addEventListener('visibilitychange', () => {
           if (!user) return;
           if (document.hidden) { shield(true, 'Vuelve a la plataforma para continuar'); if (examUnit && !permitted()) log('cambio_de_pestana', 'hidden'); }
         });
       }
-      const sh = document.getElementById('shield'); if (sh) sh.addEventListener('click', () => { window.focus(); shield(false); });
+      const sh = document.getElementById('shield'); if (sh) sh.addEventListener('click', () => { window.focus(); sticky = false; shield(false); });
       window.addEventListener('beforeprint', () => { if (user) log('intento_imprimir'); });
     },
-    stop() { user = null; shield(false); const w = $('watermark'); if (w) w.classList.remove('show'); },
+    stop() { user = null; sticky = false; shield(false); const w = $('watermark'); if (w) w.classList.remove('show'); },
     setExam(unit) { examUnit = unit; },
     isPermitted: permitted,
     async redeem(code) {
       const secs = await global.DB.redeemScreenshotCode(code);
       if (!secs) return 0;
       permitUntil = Date.now() + secs * 1000;
+      sticky = false;
       shield(false);
       updatePermitBanner();
       clearInterval(permitTimer); permitTimer = setInterval(updatePermitBanner, 500);
