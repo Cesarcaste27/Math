@@ -2,6 +2,8 @@
 
 Plataforma web para tres materias. Cada alumno ve **solo la materia de su grupo**:
 
+🌐 **Página:** https://cesarcaste27.github.io/math/
+
 | Grupos | Materia | Unidades | Códigos demo |
 |---|---|---|---|
 | 10th A, 10th B | Introducción al Álgebra | 7 | ALG-U1 … ALG-U7 |
