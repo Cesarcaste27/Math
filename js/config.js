@@ -13,7 +13,7 @@ window.APP_CONFIG = {
   supabaseAnonKey: 'sb_publishable_wZbCd8Sx8O46Lx5Pbo5zvw_7k71faxI',
 
   /* Grupos que el alumno puede elegir al registrarse (déjalo vacío [] para texto libre) */
-  groups: ['2A', '2B', '2C', '2D'],
+  groups: ['10th A', '10th B'],
 
   /* ---- Evaluación ---- */
   examQuestions: 10,      // preguntas por evaluación de unidad
