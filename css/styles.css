@@ -140,6 +140,13 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 90px; }
 .uc-stats span { background: rgba(255,255,255,.25); padding: 4px 10px; border-radius: 999px; font-weight: 800; font-size: .85rem; }
 .badge { font-size: .75rem; font-weight: 900; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.95); color: var(--ink); }
 
+/* ---------- materias ---------- */
+.course-name { font-size: 1.05rem; color: var(--ink) !important; margin: 2px 0 6px !important; }
+.course-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.chip { border: 0; cursor: pointer; font-family: inherit; font-weight: 800; font-size: .9rem; padding: 8px 14px; border-radius: 999px; background: #fff; color: var(--muted); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.chip.on { color: #fff; background: linear-gradient(135deg, var(--pri), var(--pri2)); }
+.calc-keys .k-mode { background: #ffbe0b; color: #1d1346; font-size: .85rem; }
+
 /* ---------- unidad ---------- */
 .unit-head { color: #fff; border-radius: 26px; padding: 22px 26px; background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: var(--shadow); position: relative; overflow: hidden; }
 .unit-head::after { content: ''; position: absolute; right: -40px; top: -60px; width: 220px; height: 220px; border-radius: 50%; background: rgba(255,255,255,.15); }

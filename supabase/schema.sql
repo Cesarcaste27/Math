@@ -47,22 +47,21 @@ create trigger on_auth_user_created after insert on auth.users
 
 -- ---------- Códigos de unidad ----------
 create table if not exists public.unit_codes (
-  unit int primary key check (unit between 1 and 7),
+  unit int primary key check (unit between 1 and 299),
   code text not null,
   updated_at timestamptz not null default now()
 );
 -- Códigos iniciales (cámbialos desde el Panel docente)
-insert into public.unit_codes(unit, code) values
-  (1, upper(substr(md5(random()::text), 1, 6))), (2, upper(substr(md5(random()::text), 1, 6))),
-  (3, upper(substr(md5(random()::text), 1, 6))), (4, upper(substr(md5(random()::text), 1, 6))),
-  (5, upper(substr(md5(random()::text), 1, 6))), (6, upper(substr(md5(random()::text), 1, 6))),
-  (7, upper(substr(md5(random()::text), 1, 6)))
+-- 1–7: Álgebra (10th) · 101–108: Trigonometría (11th) · 201–207: Estadística (12th)
+insert into public.unit_codes(unit, code)
+select u, upper(substr(md5(random()::text), 1, 6))
+from unnest(array[1,2,3,4,5,6,7, 101,102,103,104,105,106,107,108, 201,202,203,204,205,206,207]) as u
 on conflict do nothing;
 
 -- ---------- Unidades desbloqueadas por alumno ----------
 create table if not exists public.unlocks (
   student_id uuid not null references public.profiles(id) on delete cascade,
-  unit int not null check (unit between 1 and 7),
+  unit int not null check (unit between 1 and 299),
   unlocked_at timestamptz not null default now(),
   primary key (student_id, unit)
 );
@@ -71,7 +70,7 @@ create table if not exists public.unlocks (
 create table if not exists public.results (
   id bigint generated always as identity primary key,
   student_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
-  unit int not null check (unit between 1 and 7),
+  unit int not null check (unit between 1 and 299),
   score int not null,
   total int not null,
   percent numeric not null,

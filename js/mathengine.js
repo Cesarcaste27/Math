@@ -16,6 +16,10 @@
       .replace(/\s+/g, '');
   }
 
+  // Funciones reconocidas (las más largas primero). Ángulos en radianes salvo modo grados.
+  const FN_NAMES = ['arcsen', 'arcsin', 'arccos', 'arctan', 'cosec', 'asen', 'asin', 'acos', 'atan', 'sen', 'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln'];
+  const FN_ALIAS = { sin: 'sen', arcsin: 'arcsen', asen: 'arcsen', asin: 'arcsen', acos: 'arccos', atan: 'arctan', cosec: 'csc' };
+
   function tokenize(s) {
     const t = [];
     let i = 0;
@@ -31,9 +35,14 @@
       }
       if (c === 'π') { t.push({ k: 'num', v: Math.PI, pi: true }); i++; continue; }
       if (c === '√') { t.push({ k: 'fn', v: 'sqrt' }); i++; continue; }
-      if (/[a-zA-Z]/.test(c)) { t.push({ k: 'var', v: c }); i++; continue; }
+      if (/[a-zA-Z]/.test(c)) {
+        const fn = FN_NAMES.find((f) => s.startsWith(f, i));
+        if (fn) { t.push({ k: 'fn', v: FN_ALIAS[fn] || fn }); i += fn.length; continue; }
+        t.push({ k: 'var', v: c }); i++; continue;
+      }
       if ('+-*/^()'.includes(c)) { t.push({ k: c }); i++; continue; }
       if (c === '%') { t.push({ k: '%' }); i++; continue; }
+      if (c === '!') { t.push({ k: '!' }); i++; continue; }
       throw new Error('Símbolo no reconocido: "' + c + '"');
     }
     return t;
@@ -79,7 +88,10 @@
     }
     function postfix() {
       let n = power();
-      while (peek() && peek().k === '%') { next(); n = { t: 'div', a: n, b: { t: 'num', v: 100 } }; }
+      while (peek() && (peek().k === '%' || peek().k === '!')) {
+        const k = next().k;
+        n = k === '%' ? { t: 'div', a: n, b: { t: 'num', v: 100 } } : { t: 'fact', a: n };
+      }
       return n;
     }
     function power() {
@@ -96,7 +108,13 @@
       if (!tk) throw new Error('La expresión está incompleta');
       if (tk.k === 'num') return { t: 'num', v: tk.v };
       if (tk.k === 'var') return { t: 'var', n: tk.v };
-      if (tk.k === 'fn') return { t: 'fn', f: tk.v, a: power() };
+      if (tk.k === 'fn') {
+        if (tk.v === 'sqrt') return { t: 'fn', f: 'sqrt', a: power() };
+        let exp = null;
+        if (peek() && peek().k === '^') { next(); exp = primary(); }
+        const node = { t: 'fn', f: tk.v, a: primary() };
+        return exp ? { t: 'pow', a: node, b: exp } : node;
+      }
       if (tk.k === '(') {
         const n = expr();
         if (!peek() || peek().k !== ')') throw new Error('Falta cerrar un paréntesis');
@@ -123,7 +141,32 @@
       case 'mul': return evaluate(n.a, env) * evaluate(n.b, env);
       case 'div': return evaluate(n.a, env) / evaluate(n.b, env);
       case 'pow': return Math.pow(evaluate(n.a, env), evaluate(n.b, env));
-      case 'fn': return Math.sqrt(evaluate(n.a, env));
+      case 'fact': {
+        const v = evaluate(n.a, env);
+        if (!Number.isInteger(Math.round(v * 1e9) / 1e9) || v < 0 || v > 170) return NaN;
+        let r = 1; for (let i = 2; i <= Math.round(v); i++) r *= i; return r;
+      }
+      case 'fn': {
+        const v = evaluate(n.a, env);
+        const deg = env && env.__deg;
+        const toR = (x) => (deg ? (x * Math.PI) / 180 : x);
+        const fromR = (x) => (deg ? (x * 180) / Math.PI : x);
+        switch (n.f) {
+          case 'sqrt': return Math.sqrt(v);
+          case 'sen': return Math.sin(toR(v));
+          case 'cos': return Math.cos(toR(v));
+          case 'tan': return Math.tan(toR(v));
+          case 'cot': return 1 / Math.tan(toR(v));
+          case 'sec': return 1 / Math.cos(toR(v));
+          case 'csc': return 1 / Math.sin(toR(v));
+          case 'arcsen': return fromR(Math.asin(v));
+          case 'arccos': return fromR(Math.acos(v));
+          case 'arctan': return fromR(Math.atan(v));
+          case 'ln': return Math.log(v);
+          case 'log': return Math.log10(v);
+        }
+        return NaN;
+      }
     }
     throw new Error('Expresión no válida');
   }
@@ -241,6 +284,30 @@
     return (n.t === 'mul' || n.t === 'pow') && sumFactors(n) >= 1;
   }
 
+  /* ---- Ecuaciones: iguales salvo un factor (y = 2x + 1  ≡  2x - y + 1 = 0) ---- */
+  function eqTree(str) {
+    const parts = normalize(str).split('=');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error('Escribe una ecuación con un solo signo =');
+    return { t: 'sub', a: parse(parts[0]), b: { t: 'par', a: parse(parts[1]) } };
+  }
+  function equivalentEq(a, b) {
+    const A = eqTree(a), B = eqTree(b);
+    const vs = [...new Set([...vars(A), ...vars(B)])];
+    let ratio = null, valid = 0;
+    for (let trial = 0; trial < 30 && valid < 8; trial++) {
+      const env = {};
+      vs.forEach((v) => { env[v] = Math.round((Math.random() * 12 - 6) * 1000) / 1000; });
+      const fa = evaluate(A, env), fb = evaluate(B, env);
+      if (!isFinite(fa) || !isFinite(fb)) continue;
+      if (Math.abs(fb) < 1e-6) { if (Math.abs(fa) > 1e-6) return false; continue; }
+      const r = fa / fb;
+      if (ratio === null) { if (Math.abs(r) < 1e-9) return false; ratio = r; }
+      else if (Math.abs(r - ratio) > 1e-6 * Math.max(1, Math.abs(ratio))) return false;
+      valid++;
+    }
+    return valid >= 4;
+  }
+
   /* ---- Números ---- */
   function parseNumber(str) {
     let s = String(str).trim().replace(/\$/g, '').replace(/\s+/g, '');
@@ -268,6 +335,10 @@
         const ok = Math.abs(v - field.ans) <= tol * Math.max(1, field.tol ? 1 : Math.abs(field.ans));
         return { ok, msg: ok ? '¡Correcto!' : 'Incorrecto' };
       }
+      if (field.kind === 'eq') {
+        const ok = equivalentEq(raw, String(field.ans));
+        return { ok, msg: ok ? '¡Correcto!' : 'Incorrecto' };
+      }
       const eq = equivalent(raw, String(field.ans));
       if (!eq) return { ok: false, msg: 'Incorrecto' };
       if (field.kind === 'simp' && !isSimplified(raw)) {
@@ -289,6 +360,7 @@
   function M(s) {
     const esc = String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return '<span class="m">' + esc
+      .replace(/_(\d+|[a-z]+)/g, '<sub>$1</sub>')
       .replace(/\^\(([^()]*)\)/g, '<sup>$1</sup>')
       .replace(/\^(-?\d+|[a-z])/g, '<sup>$1</sup>')
       .replace(/\*/g, '·')
@@ -298,12 +370,12 @@
   function MT(html) { return String(html).replace(/\[\[(.+?)\]\]/g, (_, m) => M(m)); }
 
   /** Evaluación numérica para la calculadora */
-  function calc(str) {
+  function calc(str, opts = {}) {
     const tree = parse(str);
     if (vars(tree).size) throw new Error('Solo números');
-    return evaluate(tree, {});
+    return evaluate(tree, { __deg: !!opts.deg });
   }
 
-  global.ME = { parse, evaluate, equivalent, isSimplified, isProduct, sumFactors, parseNumber, check, M, MT, calc,
+  global.ME = { parse, evaluate, equivalent, equivalentEq, isSimplified, isProduct, sumFactors, parseNumber, check, M, MT, calc,
     evalStr: (s, env) => evaluate(parse(s), env || {}) };
 })(typeof window !== 'undefined' ? window : globalThis);

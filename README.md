@@ -1,14 +1,24 @@
-# 🧮 Álgebra Interactiva: Introducción al Álgebra (2.º semestre)
+# 🧮 Matemáticas Interactivas (10th, 11th y 12th)
 
-Plataforma web para la clase de Introducción al Álgebra:
+Plataforma web para tres materias. Cada alumno ve **solo la materia de su grupo**:
 
-- **7 unidades** con **teoría** de cada tema, **práctica ilimitada** y una **evaluación** por unidad.
+| Grupos | Materia | Unidades | Códigos demo |
+|---|---|---|---|
+| 10th A, 10th B | Introducción al Álgebra | 7 | ALG-U1 … ALG-U7 |
+| 11th A, 11th B | Trigonometría y Geometría Analítica | 8 | TRI-U1 … TRI-U8 |
+| 12th A, 12th B | Pensamiento Estadístico y Probabilístico | 7 | EST-U1 … EST-U7 |
+
+En el panel docente eliges la materia con los botones de arriba (alumnos, códigos y alertas se filtran por materia).
+
+- Cada unidad tiene **teoría** de cada tema, **práctica ilimitada** y una **evaluación** por unidad.
 - **Ejercicios aleatorios:** cada alumno recibe números distintos. Las respuestas algebraicas (por ejemplo `3x^2y - 5x`) se revisan por **equivalencia matemática**. La plataforma también detecta si falta reducir, desarrollar o factorizar por completo.
 - **Candados por unidad:** el alumno desbloquea cada unidad con el código que le comparte el docente.
 - **Tiempo medido:** se registra cuánto tarda el alumno en contestar cada evaluación y cuánto tiempo estudia en la unidad. El cronómetro sigue corriendo aunque se recargue la página.
 - **Registro de alumnos** y **panel docente** con el avance de todo el grupo, exportable a Excel (CSV).
 - **Protección contra capturas.** La plataforma bloquea copiar y pegar, muestra una marca de agua y deja un registro de intentos. Para tomar una captura, el alumno necesita un **código de un solo uso** que genera el docente.
-- **Calculadora** integrada (flotante y arrastrable).
+- **Calculadora** integrada (flotante y arrastrable) con sen, cos, tan, sus inversas, log, ln, factorial y modo grados/radianes.
+
+> **¿Ya tenías la versión anterior (solo Álgebra) en Supabase?** Abre *SQL Editor* en Supabase, pega el contenido de `supabase/actualizacion-3-materias.sql` y pulsa **Run**. Con eso la base de datos acepta las unidades de 11th y 12th y crea sus códigos.
 
 ---
 

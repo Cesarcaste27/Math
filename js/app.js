@@ -4,7 +4,8 @@
 (function (global) {
   'use strict';
   const CFG = global.APP_CONFIG;
-  const { UNITS, buildExam } = global.CONTENT;
+  const C = global.CONTENT;
+  const buildExam = C.buildExam;
   const ME = global.ME;
   const DB = global.DB;
 
@@ -12,7 +13,10 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const unitById = (id) => UNITS.find((u) => u.id === +id);
+  const unitById = (id) => C.unitById(+id);
+  /** Materia que ve el usuario: el alumno, la de su grupo; el docente, la que eligió */
+  const myCourse = () => (S.user && S.user.role === 'teacher' ? (C.courseById(S.teacherCourse) || C.COURSES[0]) : C.courseForGroup(S.user && S.user.group));
+  const myUnits = () => myCourse().units;
   const isTeacher = () => S.user && S.user.role === 'teacher';
 
   /* ------------------ utilidades UI ------------------ */
@@ -55,7 +59,7 @@
 
   /* ------------------ datos ------------------ */
   async function refreshData() {
-    if (isTeacher()) { S.unlocks = new Set(UNITS.map((u) => u.id)); S.results = []; return; }
+    if (isTeacher()) { S.unlocks = new Set(C.allUnits().map((u) => u.id)); S.results = []; return; }
     const [u, r] = await Promise.all([DB.getUnlocks(), DB.getMyResults()]);
     S.unlocks = new Set(u.map(Number));
     S.results = r;
@@ -169,7 +173,7 @@
     </header>
     <main id="view"></main>
     <button class="fab" id="fab-calc" title="Calculadora">🧮</button>
-    <footer class="foot">${esc(CFG.course)} ${DB.mode === 'demo' ? '· <b>modo demo</b>' : ''}</footer>`;
+    <footer class="foot">${isTeacher() ? '' : esc(myCourse().title) + ' · '}${esc(CFG.course)} ${DB.mode === 'demo' ? '· <b>modo demo</b>' : ''}</footer>`;
     $('#btn-calc').onclick = $('#fab-calc').onclick = () => global.Calculator.toggle();
     $('#btn-out').onclick = async () => {
       if (getActiveExam() && !(await confirmBox('Tienes una evaluación en curso', 'El cronómetro seguirá corriendo aunque cierres sesión. ¿Salir de todos modos?', 'Salir'))) return;
@@ -212,20 +216,23 @@
     global.Protection.setExam(null);
     if (parts[0] === 'unidad') { setNav(''); return renderUnit(v, +parts[1], parts[2] || 'teoria', +parts[3] || 0); }
     if (parts[0] === 'progreso') { setNav('progreso'); return renderProgress(v); }
-    if (parts[0] === 'docente' && isTeacher()) { setNav('docente'); return global.Teacher.render(v, { modal, toast, confirmBox, esc, fmtTime, fmtDate }); }
+    if (parts[0] === 'docente' && isTeacher()) { setNav('docente'); return global.Teacher.render(v, { modal, toast, confirmBox, esc, fmtTime, fmtDate, getCourse: () => S.teacherCourse || 'algebra', setCourse: (c) => { S.teacherCourse = c; } }); }
     setNav('inicio');
     renderHome(v);
   }
 
   /* ------------------ inicio ------------------ */
   function renderHome(v) {
+    const course = myCourse(), UNITS = course.units;
     const passed = UNITS.filter((u) => unitStats(u.id).passed).length;
     const pct = Math.round((passed / UNITS.length) * 100);
     v.innerHTML = `
     <section class="hello">
       <div>
         <h1>¡Hola, ${esc((S.user.name || '').split(' ')[0])}! 👋</h1>
+        <p class="course-name">${course.icon} <b>${esc(course.title)}</b></p>
         <p>${isTeacher() ? 'Vista previa docente: todas las unidades están abiertas.' : 'Elige una unidad. Si tiene candado 🔒, pide el código a tu docente.'}</p>
+        ${isTeacher() ? `<div class="course-pick">${C.COURSES.map((c) => `<button class="chip ${c.id === course.id ? 'on' : ''}" data-course="${c.id}">${c.icon} ${esc(c.grade)} · ${esc(c.title)}</button>`).join('')}</div>` : ''}
       </div>
       ${isTeacher() ? '' : `<div class="ring" style="--p:${pct}"><div><b>${pct}%</b><small>${passed}/${UNITS.length} unidades</small></div></div>`}
     </section>
@@ -234,7 +241,7 @@
         const open = S.unlocks.has(u.id), st = unitStats(u.id);
         const badge = !open ? '<span class="badge lock">🔒 Bloqueada</span>' : st.passed ? '<span class="badge ok">✅ Aprobada</span>' : st.attempts ? '<span class="badge warn">🔁 En progreso</span>' : '<span class="badge new">✨ Disponible</span>';
         return `<a class="unit-card ${open ? '' : 'locked'}" href="#/unidad/${u.id}" style="--c1:${u.color};--c2:${u.color2}">
-          <div class="uc-top"><span class="uc-num">Unidad ${u.id}</span>${badge}</div>
+          <div class="uc-top"><span class="uc-num">Unidad ${u.num}</span>${badge}</div>
           <div class="uc-icon">${open ? u.icon : '🔒'}</div>
           <h3>${esc(u.title)}</h3>
           <p>${u.topics.length} temas</p>
@@ -242,15 +249,17 @@
         </a>`;
       }).join('')}
     </section>`;
+    $$('[data-course]', v).forEach((b) => (b.onclick = () => { S.teacherCourse = b.dataset.course; renderHome(v); }));
   }
 
   /* ------------------ unidad ------------------ */
   function renderUnit(v, id, tab, topicIdx) {
     const u = unitById(id);
-    if (!u) { location.hash = '#/inicio'; return; }
+    if (!u || (!isTeacher() && u.course !== myCourse().id)) { location.hash = '#/inicio'; return; }
+    if (isTeacher()) S.teacherCourse = u.course;
     const head = `<section class="unit-head" style="--c1:${u.color};--c2:${u.color2}">
         <a href="#/inicio" class="back">← Unidades</a>
-        <div class="uh-row"><span class="uh-icon">${u.icon}</span><div><small>Unidad ${u.id}</small><h1>${esc(u.title)}</h1><p>${esc(u.intro)}</p></div></div>
+        <div class="uh-row"><span class="uh-icon">${u.icon}</span><div><small>Unidad ${u.num}</small><h1>${esc(u.title)}</h1><p>${esc(u.intro)}</p></div></div>
       </section>`;
     if (!S.unlocks.has(id)) {
       v.innerHTML = head + `<section class="card lock-card">
@@ -280,9 +289,9 @@
 
   function renderTheory(body, u, idx) {
     body.innerHTML = `<div class="theory-layout">
-      <aside class="toc">${u.topics.map((t, i) => `<a href="#/unidad/${u.id}/teoria/${i}" class="${i === idx ? 'on' : ''}"><span>${u.id}.${i + 1}</span>${esc(t.title)}</a>`).join('')}</aside>
+      <aside class="toc">${u.topics.map((t, i) => `<a href="#/unidad/${u.id}/teoria/${i}" class="${i === idx ? 'on' : ''}"><span>${u.num}.${i + 1}</span>${esc(t.title)}</a>`).join('')}</aside>
       <article class="card theory" style="--c1:${u.color};--c2:${u.color2}">
-        <small class="kicker">Tema ${u.id}.${idx + 1}</small>
+        <small class="kicker">Tema ${u.num}.${idx + 1}</small>
         <h2>${esc(u.topics[idx].title)}</h2>
         ${ME.MT(u.topics[idx].theory)}
         <div class="theory-nav">
@@ -294,7 +303,7 @@
   }
 
   /* ---------- render de una pregunta ---------- */
-  const KEYPAD = ['x', 'y', '^', '²', '(', ')', '−', '/'];
+  const KEYPAD = ['x', 'y', '^', '²', '(', ')', '−', '/', '√', 'π', '='];
   function questionHTML(q, i, opts = {}) {
     const name = `q${i}`;
     let inner;
@@ -346,9 +355,9 @@
     const st = (S.practice[key] = S.practice[key] || { ok: 0, total: 0, streak: 0 });
     const q = u.topics[idx].gen();
     body.innerHTML = `<div class="theory-layout">
-      <aside class="toc">${u.topics.map((t, i) => `<a href="#/unidad/${u.id}/practica/${i}" class="${i === idx ? 'on' : ''}"><span>${u.id}.${i + 1}</span>${esc(t.title)}</a>`).join('')}</aside>
+      <aside class="toc">${u.topics.map((t, i) => `<a href="#/unidad/${u.id}/practica/${i}" class="${i === idx ? 'on' : ''}"><span>${u.num}.${i + 1}</span>${esc(t.title)}</a>`).join('')}</aside>
       <div class="card practice" style="--c1:${u.color};--c2:${u.color2}">
-        <div class="prac-head"><div><small class="kicker">Práctica · Tema ${u.id}.${idx + 1}</small><h2>${esc(u.topics[idx].title)}</h2></div>
+        <div class="prac-head"><div><small class="kicker">Práctica · Tema ${u.num}.${idx + 1}</small><h2>${esc(u.topics[idx].title)}</h2></div>
         <div class="score-pills"><span>✅ ${st.ok}/${st.total}</span><span>🔥 Racha ${st.streak}</span></div></div>
         <p class="muted small">Cada ejercicio se genera al azar. Usa <code>^</code> para exponentes (ej. <code>3x^2y</code>). La práctica no cuenta para tu calificación.</p>
         <div id="pq">${questionHTML(q, 0)}</div>
@@ -383,7 +392,7 @@
   /* ------------------ evaluación ------------------ */
   function getActiveExam() {
     if (!S.user || isTeacher()) return null;
-    for (const u of UNITS) {
+    for (const u of C.allUnits()) {
       const raw = localStorage.getItem(examKey(u.id));
       if (raw) { try { return JSON.parse(raw); } catch (e) { localStorage.removeItem(examKey(u.id)); } }
     }
@@ -398,7 +407,7 @@
     const max = CFG.maxExamAttempts;
     const left = max ? max - st.attempts : Infinity;
     body.innerHTML = `<div class="card exam-intro" style="--c1:${u.color};--c2:${u.color2}">
-      <h2>🏁 Evaluación de la unidad ${u.id}</h2>
+      <h2>🏁 Evaluación de la unidad ${u.num}</h2>
       <div class="facts">
         <div><b>${CFG.examQuestions}</b><span>preguntas</span></div>
         <div><b>${CFG.passingScore}%</b><span>para aprobar</span></div>
@@ -428,7 +437,7 @@
     global.Protection.setExam(isTeacher() ? null : u.id);
     S.exam = ex;
     body.innerHTML = `<div class="exam" style="--c1:${u.color};--c2:${u.color2}">
-      <div class="exam-bar"><span>🏁 Evaluación · Unidad ${u.id}</span><span class="timer" id="timer">00:00</span><span id="answered"></span><button class="btn" id="submit-exam">Entregar</button></div>
+      <div class="exam-bar"><span>🏁 Evaluación · Unidad ${u.num}</span><span class="timer" id="timer">00:00</span><span id="answered"></span><button class="btn" id="submit-exam">Entregar</button></div>
       <div class="card">${ex.questions.map((q, i) => questionHTML(q, i, { num: i + 1, answer: ex.answers[i] })).join('')}
       <div class="row end"><button class="btn big" id="submit-exam2">Entregar evaluación</button></div></div></div>`;
     const update = () => {
@@ -496,12 +505,13 @@
 
   /* ------------------ progreso ------------------ */
   function renderProgress(v) {
+    const course = myCourse(), UNITS = course.units;
     const rows = UNITS.map((u) => ({ u, st: unitStats(u.id), open: S.unlocks.has(u.id), study: getStudy(u.id) }));
     const totalTime = S.results.reduce((s, r) => s + (r.seconds || 0), 0);
     const passed = rows.filter((r) => r.st.passed).length;
     const avg = rows.filter((r) => r.st.best).reduce((s, r, _, a) => s + r.st.best.percent / a.length, 0);
     v.innerHTML = `
-    <section class="hello"><div><h1>📈 Mi progreso</h1><p>${esc(S.user.name)} · ${esc(S.user.group || '')}</p></div></section>
+    <section class="hello"><div><h1>📈 Mi progreso</h1><p>${esc(S.user.name)} · ${esc(S.user.group || '')} · ${course.icon} ${esc(course.title)}</p></div></section>
     <section class="stats">
       <div class="stat" style="--c:#7b2ff7"><b>${passed}/${UNITS.length}</b><span>Unidades aprobadas</span></div>
       <div class="stat" style="--c:#ff3d7f"><b>${avg ? Math.round(avg) + '%' : '—'}</b><span>Promedio (mejor intento)</span></div>
@@ -510,13 +520,13 @@
     </section>
     <section class="card">
       <h2>Por unidad</h2>
-      <div class="bars">${rows.map(({ u, st, open }) => `<div class="bar-row"><span class="bl">${u.icon} U${u.id}</span>
+      <div class="bars">${rows.map(({ u, st, open }) => `<div class="bar-row"><span class="bl">${u.icon} U${u.num}</span>
         <div class="bar"><div style="width:${st.best ? st.best.percent : 0}%;background:linear-gradient(90deg,${u.color},${u.color2})"></div><i style="left:${CFG.passingScore}%"></i></div>
         <span class="bv">${!open ? '🔒' : st.best ? Math.round(st.best.percent) + '%' : '—'}</span></div>`).join('')}</div>
       <div class="table-wrap"><table class="tbl">
         <tr><th>Unidad</th><th>Estado</th><th>Mejor calificación</th><th>⏱️ Tiempo en contestar</th><th>Intentos</th><th>📖 Tiempo de estudio</th><th>Última vez</th></tr>
         ${rows.map(({ u, st, open, study }) => `<tr>
-          <td><b>${u.id}.</b> ${esc(u.title)}</td>
+          <td><b>${u.num}.</b> ${esc(u.title)}</td>
           <td>${!open ? '🔒 Bloqueada' : st.passed ? '✅ Aprobada' : st.attempts ? '🔁 No aprobada aún' : '✨ Sin evaluar'}</td>
           <td>${st.best ? `<b class="${st.passed ? 'txt-ok' : 'txt-bad'}">${Math.round(st.best.percent)}%</b>` : '—'}</td>
           <td>${st.best ? fmtTime(st.best.seconds) : '—'}</td>

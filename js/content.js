@@ -784,5 +784,33 @@ Factor: [[10/4 = 2.5]] → [[300 * 2.5 = 750]] g.</div>
     return shuffle(qs);
   }
 
-  global.CONTENT = { UNITS, buildExam };
+  /* ---------------- materias (cursos) ---------------- */
+  const COURSES = [];
+  /** Registra una materia. base: número que se suma a cada unidad para que su id sea único (0, 100, 200…) */
+  function addCourse(c) {
+    c.units.forEach((u, i) => { u.num = i + 1; u.id = c.base + i + 1; u.course = c.id; });
+    COURSES.push(c);
+    COURSES.sort((a, b) => a.base - b.base);
+  }
+  addCourse({ id: 'algebra', base: 0, grade: '10th', title: 'Introducción al Álgebra', icon: '🔤', units: UNITS });
+
+  const allUnits = () => COURSES.flatMap((c) => c.units);
+  const unitById = (id) => allUnits().find((u) => u.id === +id);
+  const courseById = (id) => COURSES.find((c) => c.id === id);
+  /** La materia se elige por el grado del grupo: "11th A" → materia de 11th */
+  const courseForGroup = (g) => COURSES.find((c) => String(g || '').trim().toLowerCase().startsWith(c.grade.toLowerCase())) || COURSES[0];
+
+  // fracción simplificada como texto: fr(6, -8) → "-3/4"
+  function fr(n, d = 1) { if (d < 0) { n = -n; d = -d; } const g = gcd(n, d) || 1; n /= g; d /= g; return d === 1 ? String(n) : `${n}/${d}`; }
+  const eqQ = (q, ans, sol, hint, extra = {}) => ({ q, fields: [{ kind: 'eq', ans, label: extra.label || '' }], sol, hint, placeholder: extra.placeholder || 'ej. y = 2x + 3' });
+  const numsQ = (q, labels, answers, sol, hint, tol) => ({ q, fields: labels.map((label, i) => ({ kind: 'num', ans: answers[i], label, tol })), sol, hint });
+  // (x - h)^2 con signo correcto
+  const sq = (v, h) => (h === 0 ? `${v}^2` : `(${v} ${h > 0 ? '-' : '+'} ${Math.abs(h)})^2`);
+  const sh = (v, h) => (h === 0 ? v : `(${v} ${h > 0 ? '-' : '+'} ${Math.abs(h)})`);
+  const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
+
+  global.CONTENT = {
+    UNITS, COURSES, addCourse, allUnits, unitById, courseById, courseForGroup, buildExam,
+    H: { ri, nz, pick, shuffle, gcd, M, money, vp, poly, P, pmul, padd, mono, par, bin, numQ, exprQ, choiceQ, eqQ, numsQ, fr, sq, sh, round },
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

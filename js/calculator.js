@@ -9,7 +9,10 @@
     ['xʸ', '^', 'k-fn'], ['4', '4'], ['5', '5'], ['6', '6'], ['−', '-', 'k-op'],
     ['√', '√(', 'k-fn'], ['1', '1'], ['2', '2'], ['3', '3'], ['+', '+', 'k-op'],
     ['π', 'π', 'k-fn'], ['%', '%', 'k-fn'], ['0', '0'], ['.', '.'], ['=', 'eq', 'k-eq'],
+    ['sen', 'sen(', 'k-fn'], ['cos', 'cos(', 'k-fn'], ['tan', 'tan(', 'k-fn'], ['n!', '!', 'k-fn'], ['DEG', 'mode', 'k-mode'],
+    ['sen⁻¹', 'arcsen(', 'k-fn'], ['cos⁻¹', 'arccos(', 'k-fn'], ['tan⁻¹', 'arctan(', 'k-fn'], ['log', 'log(', 'k-fn'], ['ln', 'ln(', 'k-fn'],
   ];
+  let deg = true; // modo grados por defecto
   let el, input, hist, last = null;
 
   function fmt(v) {
@@ -21,7 +24,8 @@
     if (val === 'clear') { input.value = ''; hist.textContent = ''; return; }
     if (val === 'back') { input.value = input.value.slice(0, -1); return; }
     if (val === 'eq') return compute();
-    if (last !== null && /^[0-9.π√(]/.test(val)) { input.value = ''; }
+    if (val === 'mode') { deg = !deg; el.querySelector('[data-v="mode"]').textContent = deg ? 'DEG' : 'RAD'; hist.textContent = deg ? 'Ángulos en grados' : 'Ángulos en radianes'; return; }
+    if (last !== null && /^([0-9.π√(]|sen|cos|tan|arc|log|ln)/.test(val)) { input.value = ''; }
     last = null;
     input.value += val;
     input.focus();
@@ -30,7 +34,7 @@
     const expr = input.value.trim();
     if (!expr) return;
     try {
-      const v = global.ME.calc(expr.replace(/Ans/g, last ?? 0));
+      const v = global.ME.calc(expr.replace(/Ans/g, last ?? 0), { deg });
       const out = fmt(v);
       addHistory(expr + ' = ' + out);
       hist.textContent = expr + ' =';

@@ -4,7 +4,8 @@
 (function (global) {
   'use strict';
   const CFG = global.APP_CONFIG;
-  const { UNITS } = global.CONTENT;
+  const C = global.CONTENT;
+  let UNITS = C.COURSES[0].units; // unidades de la materia seleccionada
   const DB = global.DB;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -40,16 +41,22 @@
     return { rs, best, open };
   }
   const alertsFor = (sid) => T.data.events.filter((e) => e.student_id === sid && SUSPICIOUS.includes(e.type)).length;
-  const groups = () => [...new Set(T.data.students.map((s) => s.group_name || ''))].filter(Boolean).sort();
-  const filtered = () => T.data.students.filter((s) => (!T.group || s.group_name === T.group) && (!T.q || (s.full_name + ' ' + s.email).toLowerCase().includes(T.q.toLowerCase())));
+  const inCourse = (s) => C.courseForGroup(s.group_name).id === T.course;
+  const groups = () => [...new Set([...(CFG.groups || []), ...T.data.students.map((s) => s.group_name || '')])].filter((g) => g && C.courseForGroup(g).id === T.course).sort();
+  const filtered = () => T.data.students.filter((s) => inCourse(s) && (!T.group || s.group_name === T.group) && (!T.q || (s.full_name + ' ' + s.email).toLowerCase().includes(T.q.toLowerCase())));
   const nameOf = (id) => { const s = T.data.students.find((x) => x.id === id); return s ? s.full_name : '—'; };
 
   async function render(v, helpers) {
     H = helpers;
+    T.course = H.getCourse();
+    UNITS = C.courseById(T.course).units;
+    if (T.group && C.courseForGroup(T.group).id !== T.course) T.group = '';
     v.innerHTML = `<section class="hello"><div><h1>👩‍🏫 Panel docente</h1><p>Avance de tus alumnos, códigos de desbloqueo y permisos de captura.</p></div>
       <button class="btn ghost" id="t-reload">↻ Actualizar</button></section>
+      <div class="course-pick">${C.COURSES.map((c) => `<button class="chip ${c.id === T.course ? 'on' : ''}" data-course="${c.id}">${c.icon} ${H.esc(c.grade)} · ${H.esc(c.title)}</button>`).join('')}</div>
       <nav class="tabs t-tabs">${[['alumnos', '👥 Alumnos'], ['codigos', '🔑 Códigos de unidad'], ['capturas', '📸 Permisos de captura'], ['alertas', '🚨 Alertas']].map(([k, t]) => `<a href="#" data-t="${k}" class="${T.tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav>
       <section id="t-body"><div class="loading"><div class="spinner"></div>Cargando datos…</div></section>`;
+    $$('[data-course]', v).forEach((b) => (b.onclick = () => { H.setCourse(b.dataset.course); render(v, H); }));
     $$('[data-t]', v).forEach((a) => (a.onclick = (e) => { e.preventDefault(); T.tab = a.dataset.t; render(v, H); }));
     $('#t-reload', v).onclick = () => { T.data = null; render(v, H); };
     try { if (!T.data) await load(); } catch (e) { $('#t-body').innerHTML = `<div class="card"><p class="txt-bad">${H.esc(e.message)}</p></div>`; return; }
@@ -78,7 +85,7 @@
         </div>
         <p class="muted small">Cada celda: mejor calificación · tiempo en contestar. 🔒 = unidad bloqueada para el alumno. Haz clic en un nombre para ver el detalle.</p>
         <div class="table-wrap"><table class="tbl matrix">
-          <tr><th>Alumno</th><th>Grupo</th>${UNITS.map((u) => `<th style="--c1:${u.color}" title="${H.esc(u.title)}">U${u.id}</th>`).join('')}<th>Aprobadas</th><th>🚨</th></tr>
+          <tr><th>Alumno</th><th>Grupo</th>${UNITS.map((u) => `<th style="--c1:${u.color}" title="${H.esc(u.title)}">U${u.num}</th>`).join('')}<th>Aprobadas</th><th>🚨</th></tr>
           ${list.length ? list.map((s) => {
             let passed = 0;
             const cells = UNITS.map((u) => {
@@ -100,11 +107,12 @@
 
   function studentDetail(id, body, v) {
     const s = T.data.students.find((x) => x.id === id);
+    const UNITS = C.courseForGroup(s.group_name).units;
     const evs = T.data.events.filter((e) => e.student_id === id).slice(0, 60);
     const html = `<h3>${H.esc(s.full_name)}</h3><p class="muted">${H.esc(s.email)} · Grupo ${H.esc(s.group_name)} · Registrado ${H.fmtDate(s.created_at)}</p>
       <div class="table-wrap"><table class="tbl">
       <tr><th>Unidad</th><th>Acceso</th><th>Intentos (calificación · tiempo · fecha)</th><th>Estudio</th></tr>
-      ${UNITS.map((u) => { const st = statsFor(id, u.id); return `<tr><td><b>${u.id}.</b> ${H.esc(u.title)}</td>
+      ${UNITS.map((u) => { const st = statsFor(id, u.id); return `<tr><td><b>${u.num}.</b> ${H.esc(u.title)}</td>
         <td>${st.open ? `🔓 <button class="btn tiny ghost" data-lock="${u.id}">Bloquear</button>` : `🔒 <button class="btn tiny" data-unlock="${u.id}">Desbloquear</button>`}</td>
         <td>${st.rs.length ? st.rs.map((r) => `<div class="attempt"><b class="${r.percent >= CFG.passingScore ? 'txt-ok' : 'txt-bad'}">${Math.round(r.percent)}%</b> · ⏱️ ${H.fmtTime(r.seconds)} · ${H.fmtDate(r.created_at)}${r.detail && r.detail.incidents ? ` · <span class="alert-pill">${r.detail.incidents} incid.</span>` : ''} <button class="btn tiny ghost" data-del="${r.id}" title="Eliminar intento (le devuelve el intento al alumno)">🗑</button></div>`).join('') : '—'}</td>
         <td>${st.rs.length && st.rs[st.rs.length - 1].study_seconds != null ? H.fmtTime(st.rs[st.rs.length - 1].study_seconds) : '—'}</td></tr>`; }).join('')}
@@ -124,7 +132,7 @@
 
   function exportCSV(list) {
     const head = ['Nombre', 'Correo', 'Grupo'];
-    UNITS.forEach((u) => head.push(`U${u.id} mejor %`, `U${u.id} tiempo (min)`, `U${u.id} intentos`));
+    UNITS.forEach((u) => head.push(`U${u.num} mejor %`, `U${u.num} tiempo (min)`, `U${u.num} intentos`));
     head.push('Unidades aprobadas', 'Alertas');
     const rows = list.map((s) => {
       const r = [s.full_name, s.email, s.group_name]; let passed = 0;
@@ -135,7 +143,7 @@
     const csv = '﻿' + [head, ...rows].map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `avance_algebra_${T.group || 'todos'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `avance_${T.course}_${T.group || 'todos'}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   }
 
@@ -149,7 +157,7 @@
       <div class="codes">${UNITS.map((u) => {
         const opened = T.data.unlocks.filter((x) => x.unit === u.id).length;
         return `<div class="code-row" style="--c1:${u.color};--c2:${u.color2}">
-          <span class="cr-unit">${u.icon} <b>Unidad ${u.id}</b><small>${H.esc(u.title)}</small></span>
+          <span class="cr-unit">${u.icon} <b>Unidad ${u.num}</b><small>${H.esc(u.title)}</small></span>
           <input class="code-input" data-unit="${u.id}" value="${H.esc(codes[u.id] || '')}" placeholder="Sin código">
           <button class="btn tiny" data-save="${u.id}">Guardar</button>
           <button class="btn tiny ghost" data-gen="${u.id}">🎲 Generar</button>
@@ -158,7 +166,7 @@
         </div>`;
       }).join('')}</div></div>`;
     $$('[data-gen]', body).forEach((b) => (b.onclick = () => {
-      const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = 'U' + b.dataset.gen + '-';
+      const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', un = C.unitById(+b.dataset.gen); let c = un.course.slice(0, 3).toUpperCase() + un.num + '-';
       for (let i = 0; i < 5; i++) c += abc[Math.floor(Math.random() * abc.length)];
       $(`input[data-unit="${b.dataset.gen}"]`, body).value = c;
     }));
@@ -169,13 +177,13 @@
     }));
     $$('[data-group]', body).forEach((b) => (b.onclick = () => {
       const unit = +b.dataset.group;
-      H.modal(`<h3>Abrir Unidad ${unit} a un grupo</h3><p>Desbloquea la unidad a todos los alumnos registrados del grupo, sin necesidad de código.</p>
+      H.modal(`<h3>Abrir Unidad ${C.unitById(unit).num} a un grupo</h3><p>Desbloquea la unidad a todos los alumnos registrados del grupo, sin necesidad de código.</p>
         <form class="form" id="f-grp"><select name="g" required><option value="">Elige el grupo…</option>${groups().map((g) => `<option>${H.esc(g)}</option>`).join('')}</select><button class="btn">Desbloquear</button></form>`, {
         onMount(w, close) {
           $('#f-grp', w).onsubmit = async (e) => {
             e.preventDefault();
             const studs = T.data.students.filter((s) => s.group_name === e.target.g.value);
-            try { for (const s of studs) await DB.unlockFor(s.id, unit); await load(); close(); H.toast(`Unidad ${unit} abierta para ${studs.length} alumno(s).`, 'ok'); renderCodes(body); } catch (err) { H.toast(H.esc(err.message), 'err'); }
+            try { for (const s of studs) await DB.unlockFor(s.id, unit); await load(); close(); H.toast(`Unidad ${C.unitById(unit).num} abierta para ${studs.length} alumno(s).`, 'ok'); renderCodes(body); } catch (err) { H.toast(H.esc(err.message), 'err'); }
           };
         },
       });
@@ -217,7 +225,7 @@
 
   /* ---------------- Alertas ---------------- */
   function renderAlerts(body) {
-    const evs = T.data.events.filter((e) => !T.group || (T.data.students.find((s) => s.id === e.student_id) || {}).group_name === T.group);
+    const evs = T.data.events.filter((e) => { const st = T.data.students.find((s) => s.id === e.student_id); return st && inCourse(st) && (!T.group || st.group_name === T.group); });
     const counts = {};
     evs.forEach((e) => { counts[e.type] = (counts[e.type] || 0) + 1; });
     body.innerHTML = `<div class="card">

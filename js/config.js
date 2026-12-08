@@ -2,8 +2,9 @@
    CONFIGURACIÓN — edita este archivo para tu grupo.
    ========================================================= */
 window.APP_CONFIG = {
-  appName: 'Álgebra Interactiva',
-  course: 'Introducción al Álgebra · 2.º semestre',
+  appName: 'Matemáticas Interactivas',
+  course: 'Bachillerato · 10th, 11th y 12th',
+  /* Cada grupo ve la materia de su grado: 10th → Álgebra, 11th → Trigonometría, 12th → Estadística */
 
   /* ---- Conexión a Supabase (base de datos en la nube) ----
      Pega aquí los datos de tu proyecto (Supabase → Project Settings → API).
@@ -33,6 +34,10 @@ window.APP_CONFIG = {
   demo: {
     teacherEmail: 'docente@demo.mx',
     teacherPassword: 'docente123',
-    unitCodes: { 1: 'ALG-U1', 2: 'ALG-U2', 3: 'ALG-U3', 4: 'ALG-U4', 5: 'ALG-U5', 6: 'ALG-U6', 7: 'ALG-U7' },
+    unitCodes: {
+      1: 'ALG-U1', 2: 'ALG-U2', 3: 'ALG-U3', 4: 'ALG-U4', 5: 'ALG-U5', 6: 'ALG-U6', 7: 'ALG-U7',
+      101: 'TRI-U1', 102: 'TRI-U2', 103: 'TRI-U3', 104: 'TRI-U4', 105: 'TRI-U5', 106: 'TRI-U6', 107: 'TRI-U7', 108: 'TRI-U8',
+      201: 'EST-U1', 202: 'EST-U2', 203: 'EST-U3', 204: 'EST-U4', 205: 'EST-U5', 206: 'EST-U6', 207: 'EST-U7',
+    },
   },
 };
